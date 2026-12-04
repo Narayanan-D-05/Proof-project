@@ -241,7 +241,7 @@ The finance questions the brief already understands: "how much cash do we have",
 - [x] `npm test` passes, with tests of your own
 - [x] `npm run show -- finance` shows Sage data, every figure with its source and synced-at
 - [x] `npm run ask` answers the two questions in THE PROBLEM
-- [ ] A scheduled sync (`npm run cron`) picks up an invoice edited in Sage after the first sync
+- [x] A scheduled sync (`npm run cron`) picks up an invoice edited in Sage after the first sync
 
 ## Getting a Sage business to work against
 
