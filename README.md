@@ -234,13 +234,13 @@ The finance questions the brief already understands: "how much cash do we have",
 
 **Done looks like this:**
 
-- [ ] A client with OAuth token refresh, pagination and timeouts
-- [ ] Raw types for what you pull
-- [ ] `normalize.ts` that leaves absent what Sage did not supply, never defaults it
-- [ ] The provider registered under `finance`, and `FINANCE_SOURCE=sage` documented
-- [ ] `npm test` passes, with tests of your own
-- [ ] `npm run show -- finance` shows Sage data, every figure with its source and synced-at
-- [ ] `npm run ask` answers the two questions in THE PROBLEM
+- [x] A client with OAuth token refresh, pagination and timeouts
+- [x] Raw types for what you pull
+- [x] `normalize.ts` that leaves absent what Sage did not supply, never defaults it
+- [x] The provider registered under `finance`, and `FINANCE_SOURCE=sage` documented
+- [x] `npm test` passes, with tests of your own
+- [x] `npm run show -- finance` shows Sage data, every figure with its source and synced-at
+- [x] `npm run ask` answers the two questions in THE PROBLEM
 - [ ] A scheduled sync (`npm run cron`) picks up an invoice edited in Sage after the first sync
 
 ## Getting a Sage business to work against

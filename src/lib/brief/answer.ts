@@ -357,9 +357,21 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
       if (!invoices.length) {
         return { answer: `Nothing is overdue today, by ${cite(ctx)}.${noDue}`, figures: [{ label: "Overdue invoices", value: "0" }], cited: ctx.cited };
       }
-      const shown = invoices.slice(0, 10);
+      // One line per customer, biggest debt first, so 180 invoices read as a short list.
+      const byCustomer = new Map<string, { name: string; currency: string; amount: number; count: number; oldest: string | undefined }>();
+      for (const inv of invoices) {
+        const key = `${inv.partyId}|${inv.currency}`;
+        const g = byCustomer.get(key) ?? { name: names.get(inv.partyId) ?? "customer not on file", currency: inv.currency, amount: 0, count: 0, oldest: undefined };
+        g.amount += inv.outstanding;
+        g.count += 1;
+        if (inv.dueDate && (!g.oldest || inv.dueDate < g.oldest)) g.oldest = inv.dueDate;
+        byCustomer.set(key, g);
+      }
+      const groups = [...byCustomer.values()].sort((a, b) => b.amount - a.amount);
+      const shown = groups.slice(0, 5);
+      const line = (g: (typeof groups)[number]) => g.count === 1 ? `${g.name} ${fmtMoney(g.amount, g.currency)} due ${fmtDate(g.oldest)}` : `${g.name} ${fmtMoney(g.amount, g.currency)} over ${g.count} invoices, oldest due ${fmtDate(g.oldest)}`;
       return {
-        answer: `${plural(invoices.length, "invoice is", "invoices are")} overdue, ${moneyList(total)} outstanding${notConverted(total)}: ${shown.map((inv) => `${names.get(inv.partyId) ?? "customer not on file"} ${fmtMoney(inv.outstanding, inv.currency)} due ${fmtDate(inv.dueDate)}`).join("; ")}${invoices.length > shown.length ? "; and more" : ""}. By ${cite(ctx)}.${noDue}`,
+        answer: `${plural(invoices.length, "invoice is", "invoices are")} overdue, ${moneyList(total)} outstanding${notConverted(total)}, across ${plural(groups.length, "customer", "customers")}: ${shown.map(line).join("; ")}${groups.length > shown.length ? `; and ${groups.length - shown.length} more` : ""}. By ${cite(ctx)}.${noDue}`,
         figures: [...moneyFigures("Overdue outstanding", total), { label: "Overdue invoices", value: String(invoices.length) }],
         cited: ctx.cited,
       };

@@ -45,7 +45,7 @@ describe("the Halden Labs sample, asked in October 2026", () => {
     expect(sumAll(overdue.total)).toBe(12000);
     expect(overdue.noDueDate).toBe(1);
     const a = answerBrief("who owes us money", store, NOW).answer;
-    expect(a).toContain("2 invoices are overdue, $12,000 outstanding: Pinecrest Health $9,500 due 15 Oct 2026; Tolliver & Reed LLP $2,500 due 22 Oct 2026");
+    expect(a).toContain("2 invoices are overdue, $12,000 outstanding, across 2 customers: Pinecrest Health $9,500 due 15 Oct 2026; Tolliver & Reed LLP $2,500 due 22 Oct 2026");
     expect(a).toContain("1 open invoice has no due date on file and is not counted");
   });
 
