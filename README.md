@@ -22,6 +22,7 @@ Every command:
 | Command | What it does |
 | --- | --- |
 | `npm run mock` | The mock BambooHR on port 4010 |
+| `npm run sage:auth` | One-time Sage sign-in: prints the authorize URL, catches the callback, saves tokens under `.data/`, lists your businesses |
 | `npm run health` | Each configured provider's `health()` and what the store last synced |
 | `npm run sync` | One sync of every configured domain, one line per run, exit 1 if a run failed |
 | `npm run cron` | The same on a loop, every `SYNC_INTERVAL_SECONDS` (300 by default, 5 at least) |
@@ -263,6 +264,45 @@ Sage Accounting (the small business product, formerly Sage Business Cloud Accoun
 - Amounts come with VAT and a currency. Decide what "net" means in Buki and say so in your note.
 
 **5. Make "a change in Sage".** Edit or add a sales invoice in the Sage web app after your first sync, then show the next scheduled sync picking it up.
+
+## The Sage connector (my submission)
+
+Run it from a fresh clone:
+
+```
+npm install
+cp .env.example .env     # then fill SAGE_CLIENT_ID and SAGE_CLIENT_SECRET (your own Sage developer app)
+npm run sage:auth        # sign in as the Sage trial BUSINESS user; copy the business id it prints
+                         # into SAGE_BUSINESS_ID, and set FINANCE_SOURCE=sage
+npm run health           # Connected to "<business>", subscription ... trial
+npm run sync             # one full pull
+npm run show -- finance
+npm run ask -- "who owes us money"
+npm run ask -- "what did we spend on software last month"
+npm run cron             # the same sync every SYNC_INTERVAL_SECONDS (300 by default)
+```
+
+Code lives in `src/data/canonical/sage/` plus the thin script `src/sage-auth.ts`.
+
+**What is pulled** (a full pull each run, API v3.1): `ledger_accounts`, `contacts`, `sales_invoices`, `purchase_invoices` (with lines), and the `bank_accounts` with the `ledger_entries` posted to each. Sage has no bank-transactions endpoint (HTTP 404), so cash uses ledger entries, opening balances included; credit cards are not counted as cash. Per bank account these sum exactly to the balance Sage shows (checked on all 8 accounts of my trial).
+
+**How it maps.** IDs are `sage:<Sage id>`. Invoice `total` and `outstanding` are Sage's own figures, never recomputed. Line `net` is `net_amount`, before VAT, with the ledger account of the line, which is how "software" is found by account name. Bank amount is debit minus credit (money in positive). A field Sage does not give stays absent (a missing due date, an updated-at, a contact email: Sage's contact list carries none). A missing required field, an unknown status or account group, or an amount that is not a number is an error and fails the pull; nothing is guessed. Payments in Sage carry no text, so their description is the contact's name from Sage.
+
+**How it stays in sync and fails.** Tokens are saved before use (a Sage refresh token works once) and only one refresh runs at a time. A 401 refreshes once and retries; 429 and 5xx retry with backoff. Every page is followed; a duplicate id, a failed later page, or fewer records than `$total` fails the pull. An empty result where records are on file fails too. A failed run keeps the last good data and its sync time; if the login cannot be refreshed, `health` says to run `npm run sage:auth`.
+
+**Questions it answers** (all from the saved store, none call Sage at ask time; every answer ends with its source and synced-at). Besides the sentences the kit shipped with, I widened the patterns in `src/lib/brief/answer.ts` so natural rewordings work too:
+
+| Question | Phrasings that work |
+| --- | --- |
+| Cash | "how much cash do we have", "how much money do we have in the bank", "what is our bank balance", "cash position" |
+| Invoiced | "what did we invoice last month", "revenue last month", "what is our revenue last month", "what were our sales last month" |
+| Who owes us | "who owes us money", "who still owes us money", "which customers owe us money", "overdue invoices" |
+| Spend | "what did we spend on software last month", "what is the last month expense on software", "last month's spend on software", "expenses on software last month", "how much was spent on software in November 2026" |
+| Customers | "biggest customers", "who are our top customers", "largest customers", "top five customers" |
+
+How each is worked out (in `src/lib/finance/figures.ts`, unchanged): *who owes us* adds the `outstanding` of open sales invoices whose due date is before today (UTC); *spend* adds the line `net` of purchase-invoice lines dated that month whose ledger account name contains the word asked for; *cash* sums each bank account's movements; void and draft invoices are left out of every figure. A question it does not understand is refused, never guessed. The Sage connector itself is only in `src/data/canonical/sage/`; the widened patterns are the one change outside it.
+
+**Limits I know about.** Standalone credit notes are not read. Software spend counts purchase-invoice lines only (a card payment with no invoice is not counted). Journals that touch no bank, products and currency conversion are left out. A pull is not a snapshot: Sage can change mid-way and the next run corrects it. Do not run `sync` while `cron` runs: two processes could race on the one-use refresh token. `SAGE_BUSINESS_ID` is required; the connector never picks a business for you.
 
 ## Rules
 

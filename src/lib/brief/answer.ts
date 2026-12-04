@@ -285,9 +285,30 @@ interface FinCtx {
   sourceLabel: string;
 }
 
+/** "what did we spend on <account> <month>", whichever way round the words come. */
+function spendAnswer(accountName: string, monthPhrase: string, ctx: FinCtx): BriefAnswer {
+  const ym = resolveMonth(monthPhrase, ctx.now);
+  if (!ym) return { answer: CANNOT_ANSWER, figures: [], cited: ctx.cited };
+  if (!ctx.fin.invoices.length) {
+    return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no spend figure for ${monthLabel(ym)}.`, figures: [], cited: ctx.cited };
+  }
+  const rows = spendOnAccountIn(ctx.fin.invoices, ctx.fin.accounts, ym, accountName);
+  if (!rows.length) {
+    return { answer: `No purchase invoice lines in ${monthLabel(ym)} are posted to an account called "${accountName.trim()}", by ${cite(ctx)}.`, figures: [], cited: ctx.cited };
+  }
+  const total: Money = new Map();
+  for (const r of rows) for (const [ccy, v] of r.total) total.set(ccy, (total.get(ccy) ?? 0) + v);
+  const lines = rows.reduce((n, r) => n + r.lines, 0);
+  return {
+    answer: `${moneyList(total)} was spent on ${rows.map((r) => r.name).join(", ")} in ${monthLabel(ym)}, from ${plural(lines, "purchase invoice line")}${notConverted(total)}. By ${cite(ctx)}.`,
+    figures: rows.flatMap((r) => moneyFigures(r.name, r.total)),
+    cited: ctx.cited,
+  };
+}
+
 const FINANCE_RULES: Rule<FinCtx>[] = [
   {
-    pattern: /^(?:how much cash do we have|how much cash(?: is there)?|what is our cash(?: position| balance)?|cash position|cash balance)(?:\s+(?:today|now|right now))?$/,
+    pattern: /^(?:how much cash do we have|how much cash(?: is there)?|how much money do we have(?: in the bank)?|what is our (?:cash|bank)(?: position| balance)?|cash position|cash balance|bank balance)(?:\s+(?:today|now|right now))?$/,
     answer: (_m, ctx) => {
       if (!ctx.fin.bankTransactions.length) {
         return { answer: `No bank transactions are on file from ${ctx.sourceLabel}, so there is no cash figure to give.`, figures: [], cited: ctx.cited };
@@ -305,7 +326,7 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
     },
   },
   {
-    pattern: new RegExp(String.raw`^(?:what did we invoice|what did we bill|how much did we invoice|how much did we bill|revenue|sales|what was (?:our )?revenue|what were (?:our )?sales)\s+${MONTH_PHRASE}$`),
+    pattern: new RegExp(String.raw`^(?:what did we invoice|what did we bill|how much did we invoice|how much did we bill|revenue|sales|what (?:is|was) (?:our )?revenue|what (?:are|were) (?:our )?sales)\s+${MONTH_PHRASE}$`),
     answer: (m, ctx) => {
       const ym = resolveMonth(m[1], ctx.now);
       if (!ym) return { answer: CANNOT_ANSWER, figures: [], cited: ctx.cited };
@@ -324,7 +345,7 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
     },
   },
   {
-    pattern: /^(?:who owes us(?: money)?|overdue invoices|what is overdue|what's overdue|overdue receivables|which invoices are overdue)$/,
+    pattern: /^(?:who (?:still )?owes us(?: money)?|which customers owe us(?: money)?|overdue invoices|what is overdue|what's overdue|overdue receivables|which invoices are overdue)$/,
     answer: (_m, ctx) => {
       if (!ctx.fin.invoices.length) {
         return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is nothing to call overdue.`, figures: [], cited: ctx.cited };
@@ -345,29 +366,16 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
     },
   },
   {
-    pattern: new RegExp(String.raw`^(?:what did we spend on|how much did we spend on|spend on|spending on) (.+?)\s+${MONTH_PHRASE}$`),
-    answer: (m, ctx) => {
-      const ym = resolveMonth(m[2], ctx.now);
-      if (!ym) return { answer: CANNOT_ANSWER, figures: [], cited: ctx.cited };
-      if (!ctx.fin.invoices.length) {
-        return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no spend figure for ${monthLabel(ym)}.`, figures: [], cited: ctx.cited };
-      }
-      const rows = spendOnAccountIn(ctx.fin.invoices, ctx.fin.accounts, ym, m[1]);
-      if (!rows.length) {
-        return { answer: `No purchase invoice lines in ${monthLabel(ym)} are posted to an account called "${m[1].trim()}", by ${cite(ctx)}.`, figures: [], cited: ctx.cited };
-      }
-      const total: Money = new Map();
-      for (const r of rows) for (const [ccy, v] of r.total) total.set(ccy, (total.get(ccy) ?? 0) + v);
-      const lines = rows.reduce((n, r) => n + r.lines, 0);
-      return {
-        answer: `${moneyList(total)} was spent on ${rows.map((r) => r.name).join(", ")} in ${monthLabel(ym)}, from ${plural(lines, "purchase invoice line")}${notConverted(total)}. By ${cite(ctx)}.`,
-        figures: rows.flatMap((r) => moneyFigures(r.name, r.total)),
-        cited: ctx.cited,
-      };
-    },
+    pattern: new RegExp(String.raw`^(?:what did we spend on|how much did we spend on|how much was spent on|what was spent on|spend on|spending on|expenses? on|what (?:is|are|was|were) (?:our |the )?(?:expenses?|spend|spending) on) (.+?)\s+${MONTH_PHRASE}$`),
+    answer: (m, ctx) => spendAnswer(m[1], m[2], ctx),
   },
   {
-    pattern: /^(?:(?:who are )?(?:our )?biggest customers|top customers|largest customers|(?:who are )?(?:our )?top (?:five|5) customers)$/,
+    // month first: "what is the last month expense on software", "last month's spend on software"
+    pattern: /^(?:what (?:is|was) )?(?:the )?(last month|this month)(?:'s)? (?:expenses?|spend|spending) (?:on|for) (.+)$/,
+    answer: (m, ctx) => spendAnswer(m[2], m[1], ctx),
+  },
+  {
+    pattern: /^(?:who are )?(?:our )?(?:biggest|largest|top)(?: (?:five|5))? customers$/,
     answer: (_m, ctx) => {
       if (!ctx.fin.invoices.length) {
         return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no customer ranking to give.`, figures: [], cited: ctx.cited };

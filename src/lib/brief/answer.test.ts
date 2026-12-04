@@ -152,4 +152,22 @@ describe("answerBrief, finance", () => {
     expect(answerBrief("biggest customers", financeStore, NOW).answer).toContain("1. Northwind Traders $20,000; 2. Contoso Ltd $5,500");
     expect(answerBrief("how much cash do we have", hrStore, NOW).answer).toBe(NO_FINANCE_SOURCE);
   });
+
+  it("understands the other ways a person asks the five finance questions", () => {
+    const ask = (q: string) => answerBrief(q, financeStore, NOW).answer;
+    // spend: either word order, and "expense(s)"
+    for (const q of ["what is the last month expense on software", "what was last month's spend on software", "expenses on software last month", "how much was spent on software last month", "what are our expenses on software in September 2026"]) {
+      expect(ask(q), q).toContain("$1,250 was spent on Software subscriptions in September 2026");
+    }
+    // revenue, cash, overdue, customers
+    for (const q of ["what is our revenue last month", "revenue last month", "what were our sales last month"]) expect(ask(q), q).toContain("was invoiced in September 2026");
+    for (const q of ["how much money do we have in the bank", "what is our bank balance", "cash position"]) expect(ask(q), q).toContain("Cash is");
+    for (const q of ["who still owes us money", "which customers owe us money", "overdue invoices"]) expect(ask(q), q).toContain("overdue");
+    for (const q of ["who are our top customers", "largest customers", "top five customers", "biggest customers"]) expect(ask(q), q).toContain("1. Northwind Traders");
+  });
+
+  it("still refuses what it does not understand, and a month it cannot read", () => {
+    expect(answerBrief("overduce invoice", financeStore, NOW).answer).toBe(CANNOT_ANSWER);
+    expect(answerBrief("what is the last month expense on", financeStore, NOW).answer).toBe(CANNOT_ANSWER);
+  });
 });
